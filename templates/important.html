@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Important Anomalies</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2.0">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="dashboard">
+        <header class="top-header">
+            <div class="title-section">
+                <h1>Important Anomalies</h1>
+                <p>Anomalies you marked as relevant during training.</p>
+            </div>
+            <div>
+                <a href="/"
+                    style="text-decoration: none; padding: 0.6rem 1rem; border: 2px solid #d1d9e6; background: #eef2f6; color: #4a5568; border-radius: 8px; font-weight: 600; display: inline-block;">
+                    ← Back to Dashboard
+                </a>
+            </div>
+        </header>
+
+        <main id="anomaly-list" style="margin-top: 2rem;">
+            <div id="loading" class="loading-state">Loading saved anomalies...</div>
+            <div id="anomalies-container"></div>
+        </main>
+    </div>
+
+    <script>
+        async function fetchImportant() {
+            try {
+                const response = await fetch('/get_important_anomalies');
+                const result = await response.json();
+                const anomalies = result.data;
+
+                if (!anomalies || anomalies.length === 0) {
+                    document.getElementById('loading').innerText = "You have not marked any anomaly as important yet.";
+                    return;
+                }
+
+                document.getElementById('loading').classList.add('hidden');
+
+                let htmlContent = '';
+
+                anomalies.forEach((data, index) => {
+                    const d = new Date(data.pickup_datetime);
+                    const month = d.toLocaleString('en-GB', { month: 'short' });
+                    const year = d.getFullYear();
+                    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+                    const fare = data.fare_amount.toFixed(2);
+                    const expected_fare = data.expected_price_km.toFixed(2);
+                    const distance = data.distance.toFixed(2);
+
+                    const price_per_km = data.price_per_km.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const expected_str = data.expected_price_km.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const distance_err = Math.abs(data.price_per_km - data.expected_price_km).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const distance_perc = ((Math.abs(data.price_per_km - data.expected_price_km) / data.expected_price_km) * 100).toFixed(1);
+
+                    const score = data.rl_ranking_score;
+                    let dotsHtml = '';
+                    if (score !== undefined && score !== 'N/A') {
+                        let numDots = Math.ceil(score / 20); // 5 dots at most
+                        for (let i = 0; i < 5; i++) {
+                            if (i < numDots) dotsHtml += '<div class="dot filled"></div>';
+                            else dotsHtml += '<div class="dot"></div>';
+                        }
+                    }
+
+                    const magnitudeHTML = `
+                        <span class="red-arrow">↗ ${distance_err} (${distance_perc} %)</span>
+                    `;
+
+                    htmlContent += `
+                    <article class="anomaly-row">
+                        <div class="row-header">
+                            <div class="row-title">
+                                <span class="date-text">${month} ${year}</span>
+                                <span class="dataset-name">UBER_DATA</span>
+                            </div>
+                            <div class="row-score">
+                                <span class="badge-type">${data.anomaly_type}</span>
+                                <span class="score-number">${score}</span>
+                                <div class="score-dots">${dotsHtml}</div>
+                            </div>
+                        </div>
+
+                        <div class="tags">
+                            <span class="tag">fare_amount: $${fare}</span>
+                            <span class="tag">distance: ${distance} km</span>
+                            <span class="tag">pickup: ${time}</span>
+                            <span class="tag">passengers: ${data.passenger_count}</span>
+                        </div>
+
+                        <div class="row-body">
+                            <div class="text-description">
+                                In ${month} ${year} the <strong>price_per_km</strong> for this time slot is <strong>${price_per_km}</strong>, against an expected value of <strong>${expected_str}</strong>.
+                                <div class="sub-description">This outlier groups <strong>${data.event_count}</strong> ${data.event_count > 1 ? 'identical events' : 'isolated event'}</div>
+                            </div>
+                            
+                            <div class="metrics-display">
+                                <div class="metric-name">price_per_km</div>
+                                <div class="metric-values">
+                                    <div class="val-huge">${price_per_km}</div>
+                                    <div class="val-expected">expected value <strong>${expected_str}</strong></div>
+                                    <div class="val-distance">deviation ${magnitudeHTML}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                    `;
+                });
+
+                document.getElementById('anomalies-container').innerHTML = htmlContent;
+
+            } catch (error) {
+                console.error(error);
+                document.getElementById('loading').innerText = "Error while loading the important anomalies.";
+            }
+        }
+
+        window.onload = () => {
+            fetchImportant();
+        };
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detected Anomalies - Uber</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2.0">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="dashboard">
+        <header class="top-header">
+            <div class="title-section">
+                <h1>Anomalies detected in the UBER_DATA dataset</h1>
+            </div>
+            <div>
+                <a href="/important"
+                    style="text-decoration: none; padding: 0.6rem 1rem; border: 2px solid #22c55e; background: #22c55e; color: white; border-radius: 8px; font-weight: 600; display: inline-block;">
+                    Anomalies Marked as Important
+                </a>
+            </div>
+        </header>
+
+        <div class="stats-container">
+            <div class="stat-box main-stat">
+                <span class="stat-label">Anomalies awaiting review</span>
+                <span class="stat-value" id="stat-remaining">--</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-icon"></span>
+                <span class="stat-label">Feedback Sent</span>
+                <span class="stat-value" id="feedback-count">--</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-icon"></span>
+                <span class="stat-label">Last analysis run</span>
+                <span class="stat-value" id="stat-time">--</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Score above 80</span>
+                <span class="stat-value" id="stat-high-score">--</span>
+            </div>
+        </div>
+
+        <div class="filters">
+            <div class="filter-group">
+                <label>Search</label>
+                <input type="text" id="search-input" placeholder="Search...">
+            </div>
+            <div class="filter-group">
+                <label>Anomaly type</label>
+                <div class="custom-select-wrapper" id="custom-select-wrapper">
+                    <div class="custom-select-button" onclick="toggleCustomSelect()">
+                        <span id="custom-select-text">Select</span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2"
+                            fill="none" stroke-linecap="round" stroke-linejoin="round" class="chevron-icon">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </div>
+                    <div class="custom-select-dropdown" id="custom-select-dropdown">
+                        <div class="dropdown-item select-all-item">
+                            <label class="custom-checkbox">
+                                <input type="checkbox" id="check-all" onclick="toggleAllChecks(this)">
+                                <span class="checkmark"></span>
+                                Select all
+                            </label>
+                            <span class="clear-icon" onclick="clearAllChecks()">✕</span>
+                        </div>
+                        <div class="dropdown-divider"></div>
+                        <div class="dropdown-item">
+                            <label class="custom-checkbox">
+                                <input type="checkbox" class="anomaly-check" value="TEMPORAL"
+                                    onclick="updateCustomSelectText()">
+                                <span class="checkmark"></span>
+                                TEMPORAL
+                            </label>
+                        </div>
+                        <div class="dropdown-item">
+                            <label class="custom-checkbox">
+                                <input type="checkbox" class="anomaly-check" value="PATTERN"
+                                    onclick="updateCustomSelectText()">
+                                <span class="checkmark"></span>
+                                PATTERN
+                            </label>
+                        </div>
+                        <div class="dropdown-item">
+                            <label class="custom-checkbox">
+                                <input type="checkbox" class="anomaly-check" value="POINT"
+                                    onclick="updateCustomSelectText()">
+                                <span class="checkmark"></span>
+                                POINT
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="filter-group">
+                <label>Score</label>
+                <div class="custom-single-select-wrapper" id="custom-score-wrapper">
+                    <div class="custom-select-button" id="custom-score-button" onclick="toggleScoreSelect()">
+                        <span id="custom-score-text">Any</span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2"
+                            fill="none" stroke-linecap="round" stroke-linejoin="round" class="chevron-icon">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </div>
+                    <div class="custom-select-dropdown" id="custom-score-dropdown"
+                        style="max-height: 180px; overflow-y: auto;">
+                        <div class="single-dropdown-item active" onclick="selectScore(this, 'Any')">Any</div>
+                        <div class="single-dropdown-item" onclick="selectScore(this, '0 - 20')">0 - 20</div>
+                        <div class="single-dropdown-item" onclick="selectScore(this, '20 - 40')">20 - 40</div>
+                        <div class="single-dropdown-item" onclick="selectScore(this, '40 - 60')">40 - 60</div>
+                        <div class="single-dropdown-item" onclick="selectScore(this, '60 - 80')">60 - 80</div>
+                        <div class="single-dropdown-item" onclick="selectScore(this, '80 - 100')">80 - 100</div>
+                    </div>
+                </div>
+            </div>
+            <button class="btn-search" onclick="applyFilters(true)">Search</button>
+            <button class="sort-btn" id="sort-toggle" onclick="toggleSort()">↑↓ Rank descending</button>
+        </div>
+
+        <main id="anomaly-list">
+            <div id="loading" class="loading-state">Loading anomaly catalogue...</div>
+            <div id="anomalies-container"></div>
+
+            <div id="pagination-controls" class="pagination" style="display: none;">
+                <button id="btn-prev" onclick="changePage(-1)">Previous</button>
+                <span id="page-info">Page 1 of 1</span>
+                <button id="btn-next" onclick="changePage(1)">Next</button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let feedbackCount = 0;
+        let isAscending = false;
+        let currentPage = 1;
+        const itemsPerPage = 40;
+
+        // Custom Multi-Select Logic
+        function toggleCustomSelect() {
+            document.getElementById('custom-select-dropdown').classList.toggle('open');
+        }
+
+        function toggleAllChecks(source) {
+            const checkboxes = document.querySelectorAll('.anomaly-check');
+            checkboxes.forEach(cb => cb.checked = source.checked);
+            updateCustomSelectText();
+        }
+
+        function clearAllChecks() {
+            document.getElementById('check-all').checked = false;
+            const checkboxes = document.querySelectorAll('.anomaly-check');
+            checkboxes.forEach(cb => cb.checked = false);
+            updateCustomSelectText();
+        }
+
+        function updateCustomSelectText() {
+            const checkboxes = document.querySelectorAll('.anomaly-check');
+            const checkedBoxes = Array.from(checkboxes).filter(cb => cb.checked);
+            const textSpan = document.getElementById('custom-select-text');
+            const checkAll = document.getElementById('check-all');
+
+            if (checkedBoxes.length === 0) {
+                textSpan.innerText = "Select";
+                checkAll.checked = false;
+            } else if (checkedBoxes.length === checkboxes.length) {
+                textSpan.innerText = "All selected";
+                checkAll.checked = true;
+            } else {
+                textSpan.innerText = checkedBoxes.map(cb => cb.value).join(', ');
+                checkAll.checked = false;
+            }
+        }
+
+        // Custom Single-Select Logic (Score)
+        function toggleScoreSelect() {
+            const wrapper = document.getElementById('custom-score-wrapper');
+            wrapper.classList.toggle('active');
+            document.getElementById('custom-score-dropdown').classList.toggle('open');
+        }
+
+        function selectScore(element, value) {
+            document.getElementById('custom-score-text').innerText = value;
+            const items = document.querySelectorAll('#custom-score-dropdown .single-dropdown-item');
+            items.forEach(item => item.classList.remove('active'));
+            element.classList.add('active');
+
+            document.getElementById('custom-score-dropdown').classList.remove('open');
+            document.getElementById('custom-score-wrapper').classList.remove('active');
+        }
+
+        // Close the dropdowns when clicking outside
+        document.addEventListener('click', function (event) {
+            const wrapperMulti = document.getElementById('custom-select-wrapper');
+            if (wrapperMulti && !wrapperMulti.contains(event.target)) {
+                document.getElementById('custom-select-dropdown').classList.remove('open');
+            }
+
+            const wrapperScore = document.getElementById('custom-score-wrapper');
+            if (wrapperScore && !wrapperScore.contains(event.target)) {
+                document.getElementById('custom-score-dropdown').classList.remove('open');
+                wrapperScore.classList.remove('active');
+            }
+        });
+
+        function toggleSort() {
+            isAscending = !isAscending;
+            const btn = document.getElementById('sort-toggle');
+            btn.innerText = isAscending ? '↑↓ Rank ascending' : '↑↓ Rank descending';
+
+            applyFilters(true); // Re-apply filters and pagination with the new order
+        }
+
+        // Filtering and pagination
+        function applyFilters(resetPage = false) {
+            if (resetPage) currentPage = 1;
+
+            const searchText = document.getElementById('search-input').value.toLowerCase();
+            const scoreText = document.getElementById('custom-score-text').innerText;
+
+            // Selected anomaly types
+            const checkboxes = document.querySelectorAll('.anomaly-check');
+            const selectedTypes = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
+
+            // Score range
+            let minScore = 0;
+            let maxScore = 100;
+            if (scoreText === '0 - 20') { minScore = 0; maxScore = 20; }
+            else if (scoreText === '20 - 40') { minScore = 20; maxScore = 40; }
+            else if (scoreText === '40 - 60') { minScore = 40; maxScore = 60; }
+            else if (scoreText === '60 - 80') { minScore = 60; maxScore = 80; }
+            else if (scoreText === '80 - 100') { minScore = 80; maxScore = 100; }
+
+            const rows = document.querySelectorAll('.anomaly-row');
+            let visibleRows = [];
+
+            // 1. Apply the filters to find the rows that should be visible
+            rows.forEach(row => {
+                let isVisible = true;
+
+                if (searchText && !row.innerText.toLowerCase().includes(searchText)) {
+                    isVisible = false;
+                }
+
+                const scoreElement = row.querySelector('.score-number');
+                if (scoreElement) {
+                    const rowScore = parseInt(scoreElement.innerText) || 0;
+                    if (scoreText !== 'Any' && (rowScore < minScore || rowScore > maxScore)) {
+                        isVisible = false;
+                    }
+                }
+
+                if (selectedTypes.length > 0) {
+                    const typeBadge = row.querySelector('.badge-type');
+                    if (typeBadge) {
+                        const rowType = typeBadge.innerText.trim();
+                        if (!selectedTypes.includes(rowType)) {
+                            isVisible = false;
+                        }
+                    }
+                }
+
+                if (isVisible) {
+                    visibleRows.push(row);
+                } else {
+                    row.style.display = 'none'; // Hide filtered-out rows
+                }
+            });
+
+            // For ascending order, reverse the whole list BEFORE paginating
+            if (isAscending) {
+                visibleRows.reverse();
+            }
+
+            // Paginate the filtered rows
+            const totalPages = Math.ceil(visibleRows.length / itemsPerPage) || 1;
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+
+            const container = document.getElementById('anomalies-container');
+            container.style.display = 'flex';
+            container.style.flexDirection = 'column';
+
+            visibleRows.forEach((row, index) => {
+                if (index >= startIndex && index < endIndex) {
+                    row.style.display = 'block';
+                    row.style.order = index;
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+
+            // Update the pagination controls
+            const pagControls = document.getElementById('pagination-controls');
+            if (visibleRows.length > 0) {
+                pagControls.style.display = 'flex';
+                document.getElementById('page-info').innerText = `Page ${currentPage} of ${totalPages}`;
+                document.getElementById('btn-prev').disabled = (currentPage === 1);
+                document.getElementById('btn-next').disabled = (currentPage === totalPages);
+            } else {
+                pagControls.style.display = 'none';
+            }
+        }
+
+        function changePage(delta) {
+            currentPage += delta;
+            applyFilters(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function fetchAnomalies() {
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('anomalies-container').innerHTML = '';
+
+            try {
+                const response = await fetch('/get_anomalies');
+                const jsonResponse = await response.json();
+                const anomalies = jsonResponse.data;
+                const stats = jsonResponse.stats;
+
+                if (stats) {
+                    document.getElementById('stat-remaining').innerText = stats.remaining;
+                    document.getElementById('feedback-count').innerText = stats.feedback_count;
+                    if (stats.last_analysis_time) {
+                        document.getElementById('stat-time').innerText = `Today, ${stats.last_analysis_time}`;
+                    }
+                    feedbackCount = stats.feedback_count;
+                }
+
+                if (!anomalies || anomalies.length === 0) {
+                    document.getElementById('loading').innerText = "No anomalies left to review!";
+                    return;
+                }
+
+                document.getElementById('loading').classList.add('hidden');
+
+                let htmlContent = '';
+                let highScoreCount = 0;
+
+                anomalies.forEach(data => {
+                    if (data.rl_ranking_score > 80) highScoreCount++;
+
+                    const d = new Date(data.pickup_datetime);
+                    const month = d.toLocaleString('en-GB', { month: 'short' });
+                    const year = d.getFullYear();
+                    const dateStr = `${month} ${year}`;
+                    const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+                    // Anomaly type assigned by the Python backend
+                    const anomalyType = data.anomaly_type || 'POINT';
+
+                    let scoreNum = data.rl_ranking_score;
+                    let dotsHtml = '';
+                    let numDots = Math.ceil(scoreNum / 20); // 5 dots at most
+                    for (let i = 0; i < 5; i++) {
+                        if (i < numDots) dotsHtml += '<div class="dot filled"></div>';
+                        else dotsHtml += '<div class="dot"></div>';
+                    }
+
+                    const obs = data.price_per_km;
+                    const exp = data.expected_price_km;
+                    const dist = data.magnitude;
+                    const perc = exp > 0 ? (dist / exp) * 100 : 0;
+
+                    const desc = `In ${dateStr} the <strong>price_per_km</strong> for this time slot is <strong>${obs.toFixed(2)}</strong>, against an expected value of <strong>${exp.toFixed(2)}</strong>.`;
+
+                    // Serialise the RL payload for the feedback buttons
+                    const payloadStr = encodeURIComponent(JSON.stringify({
+                        item_id: data.item_id,
+                        rl_action: data.rl_action,
+                        rl_log_prob: data.rl_log_prob,
+                        state_features: data.state_features,
+                        rl_ranking_score: data.rl_ranking_score
+                    }));
+
+                    htmlContent += `
+                        <div class="anomaly-row" id="row-${data.item_id}">
+                            <div class="row-header">
+                                <div class="row-title">
+                                    <span class="rank-num">${data.rank}.</span>
+                                    <span class="date-text">${dateStr}</span>
+                                    <span class="dataset-name">UBER_DATA</span>
+                                </div>
+                                <div class="row-score">
+                                    <span class="badge-type">${anomalyType}</span>
+                                    <span class="score-number">${scoreNum}</span>
+                                    <div class="score-dots">${dotsHtml}</div>
+                                </div>
+                            </div>
+            
+                            <div class="tags">
+                                <span class="tag">fare_amount: <strong>$${data.fare_amount.toFixed(2)}</strong></span>
+                                <span class="tag">distance: <strong>${data.distance.toFixed(3)} km</strong></span>
+                                <span class="tag">pickup: <strong>${timeStr}</strong></span>
+                                <span class="tag">passengers: <strong>${data.passenger_count || 'N/A'}</strong></span>
+                            </div>
+            
+                            <div class="row-body">
+                                <div class="text-description">
+                                    <p>${desc}</p>
+                                    <p class="sub-description">This outlier groups <strong>${data.event_count || 1}</strong> ${(data.event_count > 1) ? 'identical events' : 'isolated event'}</p>
+                                </div>
+                                
+                                <div class="metrics-display">
+                                    <div class="metric-name">price_per_km</div>
+                                    <div class="metric-values">
+                                        <div class="val-huge">${obs.toFixed(2)}</div>
+                                        <div class="val-expected">
+                                            expected value <br>
+                                            <strong>${exp.toFixed(2)}</strong>
+                                        </div>
+                                        <div class="val-distance">
+                                            deviation <br>
+                                            <span class="red-arrow">↗ ${dist.toFixed(2)} (${perc.toFixed(1)} %)</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+            
+                            <div class="row-footer">
+                                <span class="feedback-label">Is this anomaly relevant to you?</span>
+                                <div class="buttons-container">
+                                    <button class="action-btn btn-no" onclick="submitFeedback('${payloadStr}', -1)">No, not relevant</button>
+                                    <button class="action-btn btn-yes" onclick="submitFeedback('${payloadStr}', 1)">Yes, confirm anomaly</button>
+                                    <button class="action-btn btn-note" onclick="alert('Notes are not implemented yet.')">Add a note</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                document.getElementById('anomalies-container').innerHTML = htmlContent;
+                document.getElementById('stat-high-score').innerText = highScoreCount;
+
+                // Show the first page
+                applyFilters(true);
+
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        async function submitFeedback(encodedPayload, val) {
+            const data = JSON.parse(decodeURIComponent(encodedPayload));
+
+            feedbackCount++;
+            document.getElementById('feedback-count').innerText = feedbackCount;
+
+            let currentRemaining = parseInt(document.getElementById('stat-remaining').innerText) || 0;
+            if (currentRemaining > 0) {
+                document.getElementById('stat-remaining').innerText = currentRemaining - 1;
+            }
+
+            const payload = {
+                feedback: val,
+                item_id: data.item_id,
+                rl_action: data.rl_action,
+                rl_log_prob: data.rl_log_prob,
+                state_features: data.state_features,
+                rl_ranking_score: data.rl_ranking_score
+            };
+
+            // Slide-out animation
+            const row = document.getElementById('row-' + data.item_id);
+            if (row) {
+                // Hide horizontal overflow to avoid a scrollbar during the animation
+                document.body.style.overflowX = "hidden";
+                row.classList.add('slide-out-right');
+                setTimeout(() => {
+                    row.remove();
+                    document.body.style.overflowX = "auto";
+                    applyFilters(false);
+                }, 400);
+            }
+
+            // Async API call
+            fetch('/submit_feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        }
+
+        window.onload = () => {
+            fetchAnomalies();
+        };
+    </script>
+</body>
+
+</html>
