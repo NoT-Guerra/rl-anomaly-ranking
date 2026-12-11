@@ -6,6 +6,8 @@ The detector finds the trips whose price is out of proportion to the distance. T
 
 Built during my curricular internship at ONIT S.p.A. (Sep-Oct 2026, 150 hours) on *self-adaptive data quality*. This is a demonstration prototype on a public dataset with a single simulated user.
 
+![Dashboard with the ranked anomalies](docs/dashboard.png)
+
 **Stack:** Python, pandas, scikit-learn (Isolation Forest), PyTorch (PPO), Flask, HTML/CSS/JS, Docker, pytest, GitHub Actions.
 
 ## How it works
@@ -63,6 +65,10 @@ The four features are standardised before reaching the networks.
 - Filters by text, anomaly type and score range; 40 anomalies per page; ascending/descending order.
 - "Yes, confirm anomaly" / "No, not relevant" buttons send the feedback.
 - A second page lists the anomalies marked as important, with the score they had when confirmed.
+
+![Anomalies marked as important](docs/important.png)
+
+The screenshots use the synthetic dataset.
 
 ## Getting started
 
